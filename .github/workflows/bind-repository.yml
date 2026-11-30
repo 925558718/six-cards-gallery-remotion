@@ -1,0 +1,45 @@
+name: Bind repository to recording
+
+# One-off helper for the Motion Face binding REST call.
+# The binding token is supplied as an encrypted Actions secret named BIND_TOKEN.
+# It is never stored in this repository or printed in the logs.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  bind:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call binding API
+        env:
+          BIND_TOKEN: ${{ secrets.BIND_TOKEN }}
+          TARGET_GITHUB_URL: https://github.com/925558718/six-cards-gallery-remotion
+        run: |
+          set -euo pipefail
+          status=$(curl -sS -o response.json -w '%{http_code}' \
+            'https://motionface.cc/api/recordings/4d16d9f6-2002-49f8-9b93-b7e3bb4b2c0e/repository' \
+            -H "Authorization: Bearer ${BIND_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            --data "{\"github_url\":\"${TARGET_GITHUB_URL}\"}")
+          echo "http_status=${status}"
+          echo '--- response ---'
+          cat response.json
+          echo '--- end response ---'
+          if [ "$status" != "200" ] && [ "$status" != "201" ]; then
+            echo "binding failed with HTTP ${status}" >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json, sys
+          with open('response.json', encoding='utf-8') as f:
+              data = json.load(f)
+          rid = data.get('recording_id')
+          url = data.get('github_url')
+          print('recording_id=' + str(rid))
+          print('github_url=' + str(url))
+          if rid != '4d16d9f6-2002-49f8-9b93-b7e3bb4b2c0e':
+              sys.exit('unexpected recording_id')
+          if url != 'https://github.com/925558718/six-cards-gallery-remotion':
+              sys.exit('unexpected github_url')
+          PY
